@@ -2,6 +2,7 @@
 import streamlit as st
 import pandas as pd
 from src.eda.univariate import render_univariate_analysis
+from src.eda.bivariate import render_bivariate_analysis
 
 from src.data.loader import load_csv
 
@@ -169,6 +170,13 @@ if uploaded_file is not None:
     # --------------------------------------------------
             st.divider()
             render_univariate_analysis(df)
+# --------------------------------------------------
+# BIVARIATE ANALYSIS
+# --------------------------------------------------
+
+            st.divider()
+
+            render_bivariate_analysis(df, target_column)
 
     except ValueError as e:
 
