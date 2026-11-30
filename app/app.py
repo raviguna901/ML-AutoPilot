@@ -5,6 +5,7 @@ from src.eda.univariate import render_univariate_analysis
 from src.eda.bivariate import render_bivariate_analysis
 from src.eda.multivariate import render_multivariate_analysis
 from src.eda.outliers import render_outlier_analysis
+from src.eda.statistical import render_statistical_analysis
 
 from src.data.loader import load_csv
 
@@ -196,6 +197,14 @@ if uploaded_file is not None:
             st.divider()
 
             render_outlier_analysis(df)
+
+            # --------------------------------------------------
+# STATISTICAL ANALYSIS
+# --------------------------------------------------
+
+            st.divider()
+
+            render_statistical_analysis(df)
 
     except ValueError as e:
 
