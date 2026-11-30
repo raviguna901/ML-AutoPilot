@@ -1,6 +1,7 @@
 
 import streamlit as st
 import pandas as pd
+from src.eda.univariate import render_univariate_analysis
 
 from src.data.loader import load_csv
 
@@ -163,6 +164,11 @@ if uploaded_file is not None:
                 f"Unique target values: "
                 f"{df[target_column].nunique(dropna=True)}"
             )
+    # --------------------------------------------------
+    # UNIVARIATE ANALYSIS
+    # --------------------------------------------------
+            st.divider()
+            render_univariate_analysis(df)
 
     except ValueError as e:
 
