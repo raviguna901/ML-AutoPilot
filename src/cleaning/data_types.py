@@ -1,4 +1,3 @@
-
 import pandas as pd
 import streamlit as st
 
@@ -27,6 +26,18 @@ def handle_data_types(df):
         key="dtype_target"
     )
 
+    rounding_method = None
+    if target_type == "Integer":
+        rounding_method = st.selectbox(
+            "Integer conversion method",
+            ["Strict (reject decimals)", "Round to nearest", "Floor", "Ceiling"],
+            key="dtype_integer_method",
+            help=(
+                "Strict rejects fractional values. Round uses nearest integer "
+                "(half values round to even, as in pandas/NumPy)."
+            )
+        )
+
     if st.button("Convert Data Type"):
         try:
             if target_type == "Integer":
@@ -34,8 +45,27 @@ def handle_data_types(df):
                     cleaned_df[column], errors="raise"
                 )
 
-                if converted.dropna().mod(1).ne(0).any():
-                    raise ValueError("Column contains decimal values.")
+                if rounding_method == "Strict (reject decimals)":
+                    if converted.dropna().mod(1).ne(0).any():
+                        raise ValueError(
+                            "Column contains decimal values. "
+                            "Choose a rounding method to convert them."
+                        )
+
+                elif rounding_method == "Round to nearest":
+                    converted = converted.round()
+
+                elif rounding_method == "Floor":
+                    converted = converted.apply(
+                        lambda value: pd.NA if pd.isna(value)
+                        else int(value // 1)
+                    )
+
+                elif rounding_method == "Ceiling":
+                    converted = converted.apply(
+                        lambda value: pd.NA if pd.isna(value)
+                        else int(-(-value // 1))
+                    )
 
                 cleaned_df[column] = converted.astype("Int64")
 
@@ -58,8 +88,8 @@ def handle_data_types(df):
             st.success(
                 f"{column} converted to {target_type} successfully."
             )
-
             st.write("New data type:", str(cleaned_df[column].dtype))
+            st.dataframe(cleaned_df[[column]].head(10), hide_index=True)
 
         except (ValueError, TypeError, OverflowError) as error:
             st.error(f"Conversion failed: {error}")
