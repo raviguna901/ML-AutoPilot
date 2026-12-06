@@ -40,7 +40,7 @@ def render_univariate_analysis(df):
                 columns=["Metric", "Value"]
             ),
             hide_index=True,
-            use_container_width=True
+            width="stretch"
         )
 
         # Histogram
@@ -52,7 +52,7 @@ def render_univariate_analysis(df):
             marginal="box"
         )
 
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, width="stretch")
 
     else:
 
@@ -89,12 +89,12 @@ def render_univariate_analysis(df):
             text="Frequency"
         )
 
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, width="stretch")
 
         st.dataframe(
             frequency,
             hide_index=True,
-            use_container_width=True
+            width="stretch"
         )
 
         st.write(

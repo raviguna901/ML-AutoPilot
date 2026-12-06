@@ -64,7 +64,7 @@ def render_bivariate_analysis(df, target_column=None):
             title=f"{x_column} vs {y_column}"
         )
 
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, width="stretch")
 
         correlation = plot_df[x_column].corr(plot_df[y_column])
 
@@ -81,7 +81,7 @@ def render_bivariate_analysis(df, target_column=None):
             points="outliers"
         )
 
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, width="stretch")
 
     elif x_is_cat and not y_is_cat:
 
@@ -93,7 +93,7 @@ def render_bivariate_analysis(df, target_column=None):
             points="outliers"
         )
 
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, width="stretch")
 
     # Categorical vs Categorical
     else:
@@ -127,7 +127,7 @@ def render_bivariate_analysis(df, target_column=None):
             title=f"{x_column} vs {y_column}"
         )
 
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, width="stretch")
 
         frequency_table = pd.crosstab(
             plot_df[x_column],
@@ -138,5 +138,5 @@ def render_bivariate_analysis(df, target_column=None):
 
         st.dataframe(
             frequency_table,
-            use_container_width=True
+            width="stretch"
         )

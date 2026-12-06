@@ -49,14 +49,14 @@ def render_multivariate_analysis(df):
         title="Pearson Correlation Matrix"
     )
 
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
 
     # Display correlation matrix
     st.write("### Correlation Matrix")
 
     st.dataframe(
         correlation_matrix.round(3),
-        use_container_width=True
+        width="stretch"
     )
 
     # Correlation threshold
@@ -108,7 +108,7 @@ def render_multivariate_analysis(df):
             st.dataframe(
                 pd.DataFrame(strong_positive),
                 hide_index=True,
-                use_container_width=True
+                width="stretch"
             )
         else:
             st.info("No strong positive correlations found.")
@@ -120,7 +120,7 @@ def render_multivariate_analysis(df):
             st.dataframe(
                 pd.DataFrame(strong_negative),
                 hide_index=True,
-                use_container_width=True
+                width="stretch"
             )
         else:
             st.info("No strong negative correlations found.")

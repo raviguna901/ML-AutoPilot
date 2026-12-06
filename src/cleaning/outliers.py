@@ -77,7 +77,7 @@ def handle_outliers(df):
     st.write("Updated column statistics:")
     st.dataframe(
         cleaned_df[column].describe().to_frame().round(3),
-        use_container_width=True
+        width="stretch"
     )
 
     return cleaned_df

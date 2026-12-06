@@ -29,7 +29,7 @@ def handle_missing_values(df):
 
     st.dataframe(
         missing_summary,
-        use_container_width=True
+        width="stretch"
     )
 
     st.write("### Select Cleaning Strategies")
@@ -104,7 +104,7 @@ def handle_missing_values(df):
     else:
         st.dataframe(
             remaining,
-            use_container_width=True
+            width="stretch"
         )
 
     col1, col2 = st.columns(2)

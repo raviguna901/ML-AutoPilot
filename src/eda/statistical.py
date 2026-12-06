@@ -49,7 +49,7 @@ def render_statistical_analysis(df):
 
         st.dataframe(
             numerical_summary.round(3),
-            use_container_width=True
+            width="stretch"
         )
 
     else:
@@ -75,7 +75,7 @@ def render_statistical_analysis(df):
 
         st.dataframe(
             categorical_summary,
-            use_container_width=True
+            width="stretch"
         )
 
     else:
@@ -100,7 +100,7 @@ def render_statistical_analysis(df):
 
         st.dataframe(
             missing_summary,
-            use_container_width=True,
+            width="stretch",
             hide_index=True
         )
 

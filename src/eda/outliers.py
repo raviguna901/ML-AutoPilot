@@ -73,7 +73,7 @@ def render_outlier_analysis(df):
 
     st.dataframe(
         summary.round(3),
-        use_container_width=True,
+        width="stretch",
         hide_index=True
     )
 
@@ -127,7 +127,7 @@ def render_outlier_analysis(df):
 
     st.plotly_chart(
         fig,
-        use_container_width=True
+        width="stretch"
     )
 
     # Display detected outlier values
@@ -140,7 +140,7 @@ def render_outlier_analysis(df):
     else:
         st.dataframe(
             outlier_values.rename("Outlier Value").to_frame(),
-            use_container_width=True
+            width="stretch"
         )
 
     st.info(

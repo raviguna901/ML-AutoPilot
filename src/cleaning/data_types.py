@@ -13,7 +13,7 @@ def handle_data_types(df):
         "Column": cleaned_df.columns,
         "Data Type": cleaned_df.dtypes.astype(str).values
     })
-    st.dataframe(dtype_summary, use_container_width=True, hide_index=True)
+    st.dataframe(dtype_summary, width="stretch", hide_index=True)
 
     column = st.selectbox(
         "Select column to convert",
