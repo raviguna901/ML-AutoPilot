@@ -80,6 +80,33 @@ from src.preprocessing.feature_selection import identify_features
 from src.training.model_trainer import train_models
 from src.training.optuna_tuning import optimize_model
 from src.training.automl_pipeline import optimize_pipeline
+from reporting.report_generator import generate_automl_report
+
+
+def rank_regression_models(results):
+    """
+    Rank models using CV RMSE.
+    Test metrics are displayed but never used for ranking.
+    """
+    df = pd.DataFrame(results)
+
+    if "CV Mean RMSE" not in df.columns:
+        raise ValueError("CV Mean RMSE is missing from model results.")
+
+    df["CV Mean RMSE"] = pd.to_numeric(
+        df["CV Mean RMSE"], errors="coerce"
+    )
+
+    df = df.dropna(subset=["CV Mean RMSE"])
+
+    df = df.sort_values(
+        "CV Mean RMSE",
+        ascending=True,
+    ).reset_index(drop=True)
+
+    df.insert(0, "Rank", range(1, len(df) + 1))
+
+    return df
 
 
 
@@ -1279,7 +1306,11 @@ try:
 
     st.divider()
     st.header("Phase 6: Model Training & Comparison")
-    st.write("Train multiple models, compare performance, identify the best model, and export it.")
+
+    st.write(
+        "Train individual models, compare selected algorithms, "
+        "or train all available models to identify the best performer."
+    )
 
     task_type = st.selectbox(
         "Select Machine Learning Task",
@@ -1288,102 +1319,381 @@ try:
     )
 
     if task_type == "Classification":
-        st.info("Classification predicts categories or classes, such as churn or disease labels.")
-    else:
-        st.info("Regression predicts continuous numeric values, such as prices or scores.")
+        st.info(
+            "Classification predicts categories or classes, "
+            "such as churn or disease labels."
+        )
 
-    if all(key in st.session_state for key in ["X_train", "X_test", "y_train", "y_test"]):
+        model_options = [
+            "Logistic Regression",
+            "KNN Classifier",
+            "Decision Tree",
+            "Random Forest",
+            "Gradient Boosting",
+            "SVM",
+        ]
+
+    else:
+        st.info(
+            "Regression predicts continuous numeric values, "
+            "such as prices or scores."
+        )
+
+        model_options = [
+            "Linear Regression",
+            "KNN Regressor",
+            "Decision Tree",
+            "Random Forest",
+            "Gradient Boosting",
+            "SVR",
+        ]
+
+    # ----------------------------------------------
+    # TRAINING MODE SELECTION
+    # ----------------------------------------------
+
+    training_mode = st.selectbox(
+        "Training Mode",
+        [
+            "Single Model",
+            "Multiple Models",
+            "Train All Models",
+        ],
+        key="phase6_training_mode",
+    )
+
+    if training_mode == "Single Model":
+
+        selected_models = [
+            st.selectbox(
+                "Select Model",
+                model_options,
+                key="phase6_single_model",
+            )
+        ]
+
+    elif training_mode == "Multiple Models":
+
+        selected_models = st.multiselect(
+            "Select Models to Compare",
+            model_options,
+            default=model_options[:3],
+            key="phase6_multiple_models",
+        )
+
+    else:
+
+        selected_models = model_options
+
+        st.info(
+            f"All {len(model_options)} available models "
+            "will be trained."
+        )
+
+    st.caption(
+        "Single Model trains one algorithm. Multiple Models trains "
+        "your selected algorithms. Train All Models compares every "
+        "available algorithm."
+    )
+
+    # ----------------------------------------------
+    # CHECK PREPROCESSING DATA
+    # ----------------------------------------------
+
+    if all(
+        key in st.session_state
+        for key in ["X_train", "X_test", "y_train", "y_test"]
+    ):
+
         X_train = st.session_state.X_train
         X_test = st.session_state.X_test
         y_train = st.session_state.y_train
         y_test = st.session_state.y_test
 
         st.subheader("Training Data Overview")
+
         c1, c2, c3 = st.columns(3)
+
         c1.metric("Training Rows", X_train.shape[0])
         c2.metric("Testing Rows", X_test.shape[0])
         c3.metric("Features", X_train.shape[1])
 
-        if st.button("Train Models", type="primary", key="phase6_train_button"):
-            with st.spinner("Training baseline models..."):
-                results_df, trained_models = train_models(
-                    X_train, X_test, y_train, y_test, task_type
+        # ------------------------------------------
+        # TRAIN MODELS
+        # ------------------------------------------
+
+        if st.button(
+            "Train Models",
+            type="primary",
+            key="phase6_train_button",
+        ):
+
+            if not selected_models:
+
+                st.warning(
+                    "Select at least one model before training."
                 )
 
-            if "Error" in results_df.columns:
-                valid_results = results_df[results_df["Error"].isna()]
             else:
-                valid_results = results_df.copy()
 
-            if valid_results.empty or not trained_models:
-                st.session_state.phase6_results = None
-                st.session_state.phase6_models = None
-                st.session_state.phase6_best_model = None
-                st.error("All models failed. Check the error column in the results.")
-            else:
-                if task_type == "Classification":
-                    best_row = valid_results.sort_values("F1 Score", ascending=False).iloc[0]
-                    best_metric = "F1 Score"
-                else:
-                    best_row = valid_results.sort_values("RMSE", ascending=True).iloc[0]
-                    best_metric = "RMSE"
+                try:
 
-                best_model_name = best_row["Model"]
-                st.session_state.phase6_results = results_df
-                st.session_state.phase6_models = trained_models
-                st.session_state.phase6_best_model_name = best_model_name
-                st.session_state.phase6_best_model = trained_models[best_model_name]
-                st.session_state.phase6_task = task_type
-                st.session_state.phase6_best_metric = best_metric
-                st.success("Model training completed!")
+                    with st.spinner(
+                        f"Training {len(selected_models)} model(s)..."
+                    ):
+
+                        results_df, trained_models = train_models(
+                            X_train,
+                            X_test,
+                            y_train,
+                            y_test,
+                            task_type=task_type,
+                            training_mode=training_mode,
+                            selected_models=selected_models,
+                        )
+
+                    if "Error" in results_df.columns:
+
+                        valid_results = results_df[
+                            results_df["Error"].isna()
+                        ]
+
+                    else:
+
+                        valid_results = results_df.copy()
+
+                    if valid_results.empty or not trained_models:
+
+                        st.session_state.phase6_results = None
+                        st.session_state.phase6_models = None
+                        st.session_state.phase6_best_model = None
+
+                        st.error(
+                            "All selected models failed. "
+                            "Check the Error column in the results."
+                        )
+
+                    else:
+
+                        # Select best model based on task
+                        if task_type == "Classification":
+
+                            best_row = valid_results.sort_values(
+                                "F1 Score",
+                                ascending=False,
+                            ).iloc[0]
+
+                            best_metric = "F1 Score"
+
+                        else:
+
+                            best_row = valid_results.sort_values(
+                                "RMSE",
+                                ascending=True,
+                            ).iloc[0]
+
+                            best_metric = "RMSE"
+
+                        best_model_name = best_row["Model"]
+
+                        # Save results for later phases
+                        st.session_state.phase6_results = results_df
+
+                        st.session_state.phase6_models = trained_models
+
+                        st.session_state.phase6_best_model_name = (
+                            best_model_name
+                        )
+
+                        st.session_state.phase6_best_model = (
+                            trained_models[best_model_name]
+                        )
+
+                        st.session_state.phase6_task = task_type
+
+                        st.session_state.phase6_best_metric = best_metric
+
+                        st.session_state.phase6_training_mode_result = (
+                            training_mode
+                        )
+
+                        st.session_state.phase6_selected_models_result = (
+                            selected_models
+                        )
+
+                        st.success(
+                            f"Training completed successfully! "
+                            f"{len(trained_models)} model(s) trained."
+                        )
+
+                except Exception as e:
+
+                    st.error(f"Model training failed: {e}")
+
+        # ------------------------------------------
+        # DISPLAY RESULTS
+        # ------------------------------------------
 
         if st.session_state.get("phase6_results") is not None:
+
             results_df = st.session_state.phase6_results
-            valid_results = results_df[results_df["Error"].isna()] if "Error" in results_df.columns else results_df
+
+            if "Error" in results_df.columns:
+
+                valid_results = results_df[
+                    results_df["Error"].isna()
+                ]
+
+            else:
+
+                valid_results = results_df.copy()
 
             st.subheader("Model Performance Comparison")
-            st.dataframe(results_df, width="stretch", hide_index=True)
 
-            best_model_name = st.session_state.phase6_best_model_name
+            st.caption(
+                "Training Mode: "
+                f"{st.session_state.get('phase6_training_mode_result', 'Unknown')}"
+            )
+
+            st.dataframe(
+                results_df,
+                width="stretch",
+                hide_index=True,
+            )
+
+            st.subheader("Cross-Validation Stability")
+
+            cv_columns = (
+                ["Model", "CV Mean F1", "CV Std F1"]
+                if st.session_state.phase6_task == "Classification"
+                else ["Model", "CV Mean RMSE", "CV Std RMSE"]
+            )
+
+            available_columns = [
+                col for col in cv_columns
+                if col in results_df.columns
+            ]
+
+            st.dataframe(
+                results_df[available_columns],
+                width="stretch",
+                hide_index=True,
+            )
+
+            # ------------------------------------------
+            # BEST MODEL
+            # ------------------------------------------
+
+            best_model_name = (
+                st.session_state.phase6_best_model_name
+            )
+
             st.subheader("Best Performing Model")
-            st.success(f"Best Model: {best_model_name} | Selection Metric: {st.session_state.phase6_best_metric}")
+
+            st.success(
+                f"Best Model: {best_model_name} | "
+                f"Selection Metric: "
+                f"{st.session_state.phase6_best_metric}"
+            )
+
+            # ------------------------------------------
+            # MODEL COMPARISON CHART
+            # ------------------------------------------
 
             st.subheader("Model Performance Visualization")
+
             if st.session_state.phase6_task == "Classification":
+
                 chart_metric = st.selectbox(
-                    "Comparison Metric", ["Accuracy", "Precision", "Recall", "F1 Score"],
+                    "Comparison Metric",
+                    [
+                        "Accuracy",
+                        "Precision",
+                        "Recall",
+                        "F1 Score",
+                    ],
                     key="phase6_classification_chart_metric",
                 )
+
             else:
+
                 chart_metric = st.selectbox(
-                    "Comparison Metric", ["R2 Score", "MAE", "RMSE"],
+                    "Comparison Metric",
+                    [
+                        "R2 Score",
+                        "MAE",
+                        "RMSE",
+                    ],
                     key="phase6_regression_chart_metric",
                 )
 
-            fig = px.bar(
-                valid_results, x="Model", y=chart_metric, color="Model",
-                title=f"Model Comparison - {chart_metric}", text_auto=".3f",
-            )
-            fig.update_layout(xaxis_title="Model", yaxis_title=chart_metric, showlegend=False)
-            st.plotly_chart(fig, width="stretch")
+            if not valid_results.empty and chart_metric in valid_results.columns:
+
+                fig = px.bar(
+                    valid_results,
+                    x="Model",
+                    y=chart_metric,
+                    color="Model",
+                    title=f"Model Comparison - {chart_metric}",
+                    text_auto=".3f",
+                )
+
+                fig.update_layout(
+                    xaxis_title="Model",
+                    yaxis_title=chart_metric,
+                    showlegend=False,
+                )
+
+                st.plotly_chart(
+                    fig,
+                    width="stretch",
+                )
+
+            # ------------------------------------------
+            # EXPORT BEST MODEL
+            # ------------------------------------------
 
             st.subheader("Export Best Model")
-            model_bytes = pickle.dumps(st.session_state.phase6_best_model)
+
+            model_bytes = pickle.dumps(
+                st.session_state.phase6_best_model
+            )
+
             st.download_button(
                 "Download Best Model (.pkl)",
                 data=model_bytes,
-                file_name=f"{best_model_name.replace(' ', '_')}.pkl",
+                file_name=(
+                    f"{best_model_name.replace(' ', '_')}.pkl"
+                ),
                 mime="application/octet-stream",
                 key="phase6_download_model",
             )
-            st.warning("This download is the trained estimator only. Keep the fitted preprocessing object separately to transform future inputs correctly.")
 
-        # ==================================================
-        # PHASE 7: OPTUNA HYPERPARAMETER OPTIMIZATION
-        # ==================================================
-        st.divider()
-        st.header("Phase 7: Hyperparameter Optimization")
-        st.write("Optimize one model using Optuna's adaptive search and cross-validation.")
+            st.warning(
+                "This download contains the trained estimator only. "
+                "Keep the fitted preprocessing object separately "
+                "to transform future inputs correctly."
+            )
+
+    else:
+
+        st.warning(
+            "Complete Phase 5 preprocessing first. "
+            "Training and testing data are required."
+        )
+
+    # ==================================================
+    # PHASE 7: OPTUNA HYPERPARAMETER OPTIMIZATION
+    # ==================================================
+    st.divider()
+    st.header("Phase 7: Hyperparameter Optimization")
+    st.write("Optimize one model using Optuna's adaptive search and cross-validation.")
+
+    if all(key in st.session_state for key in ["X_train", "X_test", "y_train", "y_test"]):
+        X_train = st.session_state.X_train
+        X_test = st.session_state.X_test
+        y_train = st.session_state.y_train
+        y_test = st.session_state.y_test
 
         phase7_model_options = (
             ["Logistic Regression", "KNN Classifier", "Decision Tree",
@@ -2010,7 +2320,7 @@ try:
         phase9_model_options = (
             ["Logistic Regression", "KNN Classifier", "Decision Tree", "Random Forest", "Gradient Boosting", "SVM"]
             if phase9_task_type == "Classification"
-            else ["KNN Regressor", "Decision Tree", "Random Forest", "Gradient Boosting", "SVR"]
+            else ["Linear Regression", "KNN Regressor", "Decision Tree", "Random Forest", "Gradient Boosting", "SVR"]
         )
 
         phase9_model_name = st.selectbox(
@@ -2149,6 +2459,49 @@ try:
                 "This bundle includes preprocessing and the trained estimator. "
                 "Use pipeline.predict(raw_input_dataframe) on new raw rows."
             )
+
+            # FEATURE IMPORTANCE
+            st.subheader("Feature Importance")
+
+            try:
+                from sklearn.inspection import permutation_importance
+
+                pi_scoring = (
+                    "f1_weighted"
+                    if st.session_state.phase9_task == "Classification"
+                    else "neg_root_mean_squared_error"
+                )
+
+                importance = permutation_importance(
+                    st.session_state.phase9_model,
+                    X_test_raw,
+                    y_test_raw,
+                    scoring=pi_scoring,
+                    n_repeats=5,
+                    random_state=42,
+                )
+
+                importance_df = pd.DataFrame({
+                    "Feature": X_test_raw.columns,
+                    "Importance": importance.importances_mean,
+                    "Std": importance.importances_std,
+                }).sort_values(
+                    by="Importance",
+                    ascending=False,
+                )
+
+                st.bar_chart(
+                    importance_df.set_index("Feature")["Importance"].head(15)
+                )
+
+                st.dataframe(
+                    importance_df,
+                    width="stretch",
+                    hide_index=True,
+                )
+
+            except Exception as e:
+                st.warning(f"Feature importance unavailable: {e}")
     else:
         st.warning("Complete Phase 5 preprocessing first. Raw train/test data are required for Phase 9.")
 
@@ -2158,68 +2511,150 @@ try:
 
     st.divider()
     st.header("Phase 10: Automatic Model Selection & Ranking")
-    st.write("Compare baseline and AutoML models and rank their performance.")
+
+    st.write(
+        "Models are ranked using cross-validation performance. "
+        "Held-out test metrics remain reserved for final evaluation."
+    )
 
     if (
         st.session_state.get("phase6_results") is not None
-        and st.session_state.get("phase9_test_metrics") is not None
+        and st.session_state.get("phase9_study") is not None
     ):
+
         baseline_results = st.session_state.phase6_results.copy()
 
-        if st.session_state.phase6_task == "Regression":
-            metric = "RMSE"
-            ascending = True
-        else:
-            metric = "F1 Score"
-            ascending = False
+        phase6_task = st.session_state.phase6_task
+        phase9_task = st.session_state.phase9_task
 
-        ranking_df = baseline_results.copy()
-        ranking_df = ranking_df.dropna(subset=[metric])
-        ranking_df["Model Type"] = "Baseline"
-
-        automl_row = {
-            "Model": "Leakage-Safe AutoML",
-            metric: st.session_state.phase9_test_metrics.get(metric),
-            "Model Type": "AutoML",
-        }
-
-        ranking_df = pd.concat(
-            [ranking_df, pd.DataFrame([automl_row])],
-            ignore_index=True,
-        )
-
-        ranking_df = ranking_df.dropna(subset=[metric])
-        ranking_df = ranking_df.sort_values(
-            by=metric,
-            ascending=ascending,
-        ).reset_index(drop=True)
-
-        ranking_df.insert(
-            0,
-            "Rank",
-            range(1, len(ranking_df) + 1),
-        )
-
-        st.subheader("Model Ranking")
-        st.dataframe(ranking_df, width="stretch", hide_index=True)
-
-        if not ranking_df.empty:
-            best_model = ranking_df.iloc[0]["Model"]
-            best_score = ranking_df.iloc[0][metric]
-
-            st.success(f"Top Ranked Model: {best_model}")
-            st.metric(f"Best {metric}", f"{best_score:.4f}")
-
-            st.download_button(
-                "Download Model Ranking CSV",
-                data=ranking_df.to_csv(index=False),
-                file_name="model_ranking.csv",
-                mime="text/csv",
-                key="phase10_ranking_download",
+        if phase6_task != phase9_task:
+            st.warning(
+                "Phase 6 and Phase 9 use different tasks. "
+                "Train both using the same task before comparing."
             )
 
+        else:
+
+            if phase6_task == "Classification":
+
+                metric = "CV Mean F1"
+                ascending = False
+                automl_score = st.session_state.phase9_study.best_value
+
+            else:
+
+                metric = "CV Mean RMSE"
+                ascending = True
+                automl_score = -st.session_state.phase9_study.best_value
+
+            if metric in baseline_results.columns:
+
+                model_results = baseline_results.dropna(
+                    subset=[metric]
+                ).copy()
+
+                model_results["Model Type"] = "Baseline"
+
+                automl_row = {
+                    "Model": "Leakage-Safe AutoML",
+                    metric: automl_score,
+                    "Model Type": "AutoML",
+                }
+                phase9_test_metrics = st.session_state.get("phase9_test_metrics") or {}
+                for k, v in phase9_test_metrics.items():
+                    if k not in automl_row:
+                        automl_row[k] = v
+
+                combined_results = pd.concat(
+                    [
+                        model_results,
+                        pd.DataFrame([automl_row]),
+                    ],
+                    ignore_index=True,
+                )
+
+                if phase6_task == "Regression":
+                    ranking_df = rank_regression_models(combined_results)
+                else:
+                    ranking_df = combined_results.sort_values(
+                        by=metric,
+                        ascending=ascending,
+                    ).reset_index(drop=True)
+
+                    ranking_df.insert(
+                        0,
+                        "Rank",
+                        range(1, len(ranking_df) + 1),
+                    )
+
+                display_columns = (
+                    [
+                        "Rank",
+                        "Model",
+                        "Model Type",
+                        "CV Mean F1",
+                        "CV Std F1",
+                        "Accuracy",
+                        "Precision",
+                        "Recall",
+                        "F1 Score",
+                    ]
+                    if phase6_task == "Classification"
+                    else [
+                        "Rank",
+                        "Model",
+                        "Model Type",
+                        "CV Mean RMSE",
+                        "CV Std RMSE",
+                        "R2 Score",
+                        "MAE",
+                        "RMSE",
+                    ]
+                )
+                available_columns = [
+                    col for col in display_columns
+                    if col in ranking_df.columns
+                ]
+                ranking_df = ranking_df[available_columns]
+
+                st.subheader("Final Model Ranking")
+                st.session_state["phase10_results"] = ranking_df
+
+                st.dataframe(
+                    ranking_df,
+                    width="stretch",
+                    hide_index=True,
+                )
+
+                if not ranking_df.empty:
+
+                    best_model = ranking_df.iloc[0]["Model"]
+                    best_score = ranking_df.iloc[0][metric]
+
+                    st.success(f"Top Ranked Model: {best_model}")
+
+                    st.metric(
+                        f"Best {metric}",
+                        f"{best_score:.4f}",
+                    )
+
+                    st.download_button(
+                        "Download Model Ranking CSV",
+                        data=ranking_df.to_csv(index=False),
+                        file_name="model_ranking.csv",
+                        mime="text/csv",
+                        key="phase10_ranking_download",
+                    )
+
+            else:
+                st.warning(
+                    f"Missing {metric}. Run the updated Phase 6 training first."
+                )
+
     else:
-        st.info("Run Phase 6 and Phase 9 first to generate model rankings.")
+        st.info(
+            "Run Phase 6 and Phase 9 first to generate model rankings."
+        )
 
     # ==================================================
     # PHASE 11: SAVE AUTOML PIPELINE & PREDICTION
@@ -2296,6 +2731,114 @@ try:
 
     else:
         st.warning("Complete Phase 9 AutoML training first.")
+
+    # ==================================================
+    # PHASE 12: PROFESSIONAL AUTOML REPORT GENERATION
+    # ==================================================
+
+    st.divider()
+    st.header("📄 Phase 12: Professional ML Report")
+
+    st.markdown("""
+Generate a comprehensive machine learning report covering the complete
+AutoML workflow.
+
+The report is designed for both technical and non-technical readers,
+with model metrics, dataset analysis, performance interpretation,
+limitations, and recommendations.
+""")
+
+    st.info(
+        "The report uses results already available in your session. "
+        "It does not retrain any models."
+    )
+
+    # Check if any results exist
+    report_available = any([
+        st.session_state.get("phase6_results") is not None,
+        st.session_state.get("phase7_test_metrics") is not None,
+        st.session_state.get("phase7_metrics") is not None,
+        st.session_state.get("phase9_test_metrics") is not None,
+        st.session_state.get("phase9_metrics") is not None,
+    ])
+
+    if not report_available:
+        st.warning(
+            "Complete at least Phase 6 model training before generating "
+            "the report. Later phases provide more detailed results."
+        )
+
+    if st.button(
+        "📑 Generate Professional Report",
+        type="primary",
+        disabled=not report_available,
+        key="phase12_generate_report",
+    ):
+
+        try:
+            with st.spinner("Generating your professional ML report..."):
+
+                report_state = dict(st.session_state)
+                if report_state.get("df") is None:
+                    report_state["df"] = (
+                        st.session_state.get("cleaned_df")
+                        if st.session_state.get("cleaned_df") is not None
+                        else st.session_state.get("original_df")
+                    )
+                if report_state.get("phase7_metrics") is None:
+                    report_state["phase7_metrics"] = st.session_state.get("phase7_test_metrics")
+                if (
+                    report_state.get("phase7_best_params") is None
+                    and st.session_state.get("phase7_study") is not None
+                ):
+                    report_state["phase7_best_params"] = (
+                        st.session_state.phase7_study.best_trial.params
+                    )
+                if report_state.get("phase9_metrics") is None:
+                    report_state["phase9_metrics"] = st.session_state.get("phase9_test_metrics")
+                if report_state.get("phase9_best_model_name") is None:
+                    report_state["phase9_best_model_name"] = st.session_state.get("phase9_model_name")
+
+                report_pdf = generate_automl_report(report_state)
+
+                st.session_state["automl_report_pdf"] = (
+                    report_pdf.getvalue()
+                )
+
+            st.success("Professional report generated successfully!")
+
+        except Exception as e:
+            st.error(f"Report generation failed: {e}")
+
+    # Report preview and download
+    if st.session_state.get("automl_report_pdf"):
+
+        st.subheader("Report Ready")
+
+        st.markdown("""
+        Your report includes:
+
+        - Executive Summary
+        - Dataset Overview
+        - Data Quality Analysis
+        - Preprocessing Summary
+        - Baseline Model Comparison
+        - Optuna Hyperparameter Optimization
+        - AutoML Results
+        - Final Model Ranking
+        - Performance Metric Interpretation
+        - Limitations and Reliability
+        - Recommendations and Conclusion
+        """)
+
+        st.download_button(
+            label="⬇️ Download Professional ML Report (PDF)",
+            data=st.session_state["automl_report_pdf"],
+            file_name="ML_AutoPilot_Professional_Report.pdf",
+            mime="application/pdf",
+            type="primary",
+            key="phase12_download_report",
+        )
 
 except Exception as e:
     st.error(f"Unable to load or process dataset: {e}")
