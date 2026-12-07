@@ -23,7 +23,7 @@ from sklearn.model_selection import (
     train_test_split,
 )
 
-from sklearn.linear_model import LogisticRegression
+from sklearn.linear_model import LogisticRegression, LinearRegression
 from sklearn.neighbors import KNeighborsClassifier, KNeighborsRegressor
 from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
 from sklearn.ensemble import (
@@ -167,6 +167,13 @@ def build_estimator(trial, model_name, task_type, imbalance_method="None"):
             )
 
     elif task_type == "Regression":
+
+        if model_name == "Linear Regression":
+            return LinearRegression(
+                fit_intercept=trial.suggest_categorical(
+                    "fit_intercept", [True, False]
+                )
+            )
 
         if model_name == "KNN Regressor":
             return KNeighborsRegressor(
